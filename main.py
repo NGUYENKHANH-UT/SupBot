@@ -4,6 +4,7 @@ import argparse
 import logging
 from datetime import datetime, timezone
 
+from clients.openai_vs import OpenAIVectorStore
 from config import ConfigError, load_settings
 from models import RunSummary
 from stages import clean, diff, fetch, report, upload
@@ -49,14 +50,26 @@ def main(argv: list[str] | None = None) -> int:
             log.info("Dry-run: stopping before diff and upload")
             return EXIT_OK
 
-        plan = diff.run(docs, remote={})
-        upload.run(plan, settings)
+        store = OpenAIVectorStore(settings)
+        plan = diff.run(docs, store)
+        result = upload.run(plan, store, settings)
+
+        summary.added = result.added
+        summary.updated = result.updated
+        summary.skipped = len(plan.skipped)
+        summary.failed = len(result.failed)
+        summary.status = "partial" if result.failed else "ok"
         summary.finished_at = datetime.now(timezone.utc)
         report.run(summary, settings)
         return EXIT_OK
     except Exception:
         log.exception("Pipeline failed")
         summary.status = "failed"
+        summary.finished_at = datetime.now(timezone.utc)
+        try:
+            report.run(summary, settings)
+        except Exception:
+            log.exception("Could not write the failure report")
         return EXIT_PIPELINE
 
 
