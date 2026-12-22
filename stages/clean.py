@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
 import tiktoken
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, NavigableString
 from markdownify import markdownify as to_markdown
 
 from models import Article, CleanedDoc
@@ -22,6 +22,8 @@ ICON_MAX_PX = 32
 FILENAME_ALT = re.compile(r"\.(png|jpe?g|gif|webp|svg)$", re.IGNORECASE)
 REF_PARAM = re.compile(r"[?&]ref=[^&#]*")
 MARKETING_HOSTS = {"optisigns.com", "www.optisigns.com"}
+EMPHASIS_TAGS = ("strong", "b", "em", "i")
+PUNCT_AFTER = (",", ".", ";", ":", "!", "?", ")")
 
 
 def caption_image(url: str) -> str | None:
@@ -74,8 +76,8 @@ def _unwrap_same_page_links(soup: BeautifulSoup, article_url: str) -> None:
     for anchor in soup.find_all("a", href=True):
         if _is_same_page_anchor(anchor["href"], article_url):
             anchor.unwrap()
-            
-            
+
+
 def _unwrap_marketing_links(soup: BeautifulSoup) -> None:
     """Keep the text of marketing links (pricing, blog); drop the link itself."""
     for anchor in soup.find_all("a", href=True):
@@ -89,8 +91,9 @@ def _remove_rules(soup: BeautifulSoup) -> None:
 
 
 def _remove_empty_anchors(soup: BeautifulSoup) -> None:
+    """Drop links with no visible text left, e.g. attachment links whose video was removed."""
     for anchor in soup.find_all("a"):
-        if not anchor.get("href") and not anchor.get_text(strip=True):
+        if not anchor.get_text(strip=True):
             anchor.decompose()
 
 
@@ -134,6 +137,7 @@ def _rewrite_iframes(soup: BeautifulSoup, article: Article) -> None:
 
 
 def _rewrite_images(soup: BeautifulSoup, image_mode: str) -> None:
+    """Keep a placeholder for every content image; drop only tracking pixels and icons."""
     for img in soup.find_all("img"):
         src = img.get("src", "")
         if not src or src.startswith("data:") or "mceclip" in src.lower() or _is_icon(img):
@@ -147,13 +151,42 @@ def _rewrite_images(soup: BeautifulSoup, image_mode: str) -> None:
         if _is_meaningful_alt(alt):
             img.replace_with(f"[Image: {alt}]")
         else:
-            img.decompose()
+            # Filename-like or empty alt: keep a bare placeholder so the reader knows an image was here
+            img.replace_with("[Image]")
 
 
 def _absolutise_links(soup: BeautifulSoup, base_url: str) -> None:
     for anchor in soup.find_all("a", href=True):
         href = urljoin(base_url, anchor["href"])
         anchor["href"] = REF_PARAM.sub("", href)
+
+
+def _tighten_emphasis(soup: BeautifulSoup) -> None:
+    """Keep whitespace outside emphasis tags so markdown markers hug the text.
+
+    '<strong> Plan </strong>.' becomes ' **Plan**.' instead of '** Plan **.'
+    """
+    for tag in soup.find_all(EMPHASIS_TAGS):
+        if not tag.get_text(strip=True) or not tag.contents:
+            continue
+
+        first = tag.contents[0]
+        if isinstance(first, NavigableString) and str(first) != str(first).lstrip():
+            first.replace_with(str(first).lstrip())
+            prev = tag.previous_sibling
+            if prev is not None and not (
+                isinstance(prev, NavigableString) and str(prev).endswith((" ", "\n"))
+            ):
+                tag.insert_before(" ")
+
+        last = tag.contents[-1]
+        if isinstance(last, NavigableString) and str(last) != str(last).rstrip():
+            last.replace_with(str(last).rstrip())
+            nxt = tag.next_sibling
+            if nxt is not None and not (
+                isinstance(nxt, NavigableString) and str(nxt).startswith(PUNCT_AFTER)
+            ):
+                tag.insert_after(" ")
 
 
 # --- Assembly ----------------------------------------------------------------
@@ -183,12 +216,14 @@ def clean_article(article: Article, fingerprint: str, image_mode: str) -> Cleane
     _unwrap_same_page_links(soup, article.html_url)
     _unwrap_marketing_links(soup)
     _rewrite_callouts(soup)
-    _remove_empty_anchors(soup)
     _rewrite_iframes(soup, article)
     _rewrite_images(soup, image_mode)
+    # After iframes and images, so links left empty by their removal are caught here
+    _remove_empty_anchors(soup)
+    _tighten_emphasis(soup)
     _absolutise_links(soup, article.html_url)
 
-    body = to_markdown(str(soup), heading_style="ATX").strip()
+    body = to_markdown(str(soup), heading_style="ATX", escape_underscores=False).strip()
     body = re.sub(r"\n{3,}", "\n\n", body)
 
     # Hash body plus fingerprint only, so an updated_at change alone is not a content change

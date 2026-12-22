@@ -4,3 +4,4 @@ requests>=2.31
 beautifulsoup4>=4.12
 markdownify>=0.13
 tiktoken>=0.7
+openai>=3.41,<4

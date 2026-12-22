@@ -59,12 +59,13 @@ def test_meaningful_alt_kept_as_placeholder():
 def test_filename_alt_is_dropped():
     doc = clean_article(make('<img src="https://x/a.png" alt="screenshot.png">'), FP, "strip")
     assert "screenshot.png" not in doc.markdown
+    assert "[Image]" in doc.markdown
 
 
 def test_youtube_iframe_becomes_link():
     body = '<iframe src="https://www.youtube.com/embed/abc"></iframe>'
     doc = clean_article(make(body), FP, "strip")
-    assert "https://www.youtube.com/embed/abc" in doc.markdown
+    assert "[Video: Sample](https://www.youtube.com/embed/abc)" in doc.markdown
     assert "<iframe" not in doc.markdown
 
 
@@ -203,3 +204,32 @@ def test_third_party_and_mailto_links_kept():
     doc = clean_article(make(body), FP, "strip")
     assert "(https://help.tableau.com/x)" in doc.markdown
     assert "mailto:support@optisigns.com" in doc.markdown
+    
+    
+def test_empty_attachment_link_is_removed():
+    body = '<p>Hello</p><a href="https://support.optisigns.com/hc/article_attachments/1"></a>'
+    doc = clean_article(make(body), FP, "strip")
+    assert "article_attachments" not in doc.markdown
+    assert "Hello" in doc.markdown
+
+
+def test_linked_image_with_alt_keeps_its_text():
+    body = '<a href="https://x/y"><img src="https://x/a.png" alt="Add Screen button" width="624"></a>'
+    doc = clean_article(make(body), FP, "strip")
+    assert "[Image: Add Screen button]" in doc.markdown
+
+
+def test_space_inside_strong_moves_outside():
+    doc = clean_article(make("<p>An OptiSigns<strong> Standard Plan or higher</strong> account</p>"), FP, "strip")
+    assert "An OptiSigns **Standard Plan or higher** account" in doc.markdown
+
+
+def test_space_before_period_removed_after_strong():
+    doc = clean_article(make("<p>Click <strong>Regenerate </strong>.</p>"), FP, "strip")
+    assert "Click **Regenerate**." in doc.markdown
+
+
+def test_underscores_are_not_escaped():
+    doc = clean_article(make("<p>Set grant_type to client_credentials</p>"), FP, "strip")
+    assert "grant_type" in doc.markdown
+    assert "grant\\_type" not in doc.markdown
