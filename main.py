@@ -44,7 +44,6 @@ def main(argv: list[str] | None = None) -> int:
     try:
         articles = fetch.run(settings)
         docs = clean.run(articles, settings)
-        log.info("Cleaned %d articles", len(docs))
 
         if args.dry_run:
             log.info("Dry-run: stopping before diff and upload")
