@@ -1,0 +1,112 @@
+from models import Article
+from stages.clean import clean_article
+
+FP = "v1-c800o400-strip"
+BASE = "https://support.optisigns.com/hc/en-us/articles/1-x"
+
+
+def make(body, updated_at="2026-01-01T00:00:00Z"):
+    return Article(
+        slug="1-x",
+        title="Sample",
+        html_url=BASE,
+        updated_at=updated_at,
+        body_html=body,
+    )
+
+
+def test_keeps_headings():
+    doc = clean_article(make("<h2>Step 1</h2><p>Do this.</p>"), FP, "strip")
+    assert "## Step 1" in doc.markdown
+    assert "Do this." in doc.markdown
+
+
+def test_keeps_code_block():
+    doc = clean_article(make("<pre><code>print('hi')</code></pre>"), FP, "strip")
+    assert "print('hi')" in doc.markdown
+    assert "```" in doc.markdown
+
+
+def test_relative_links_become_absolute():
+    doc = clean_article(make('<a href="/hc/en-us/articles/2">next</a>'), FP, "strip")
+    assert "(https://support.optisigns.com/hc/en-us/articles/2)" in doc.markdown
+
+
+def test_drops_base64_and_mceclip_images():
+    body = (
+        '<img src="data:image/png;base64,AAAA" alt="Logo here">'
+        '<img src="https://x/mceclip0.png" alt="Pasted image">'
+    )
+    doc = clean_article(make(body), FP, "strip")
+    assert "base64" not in doc.markdown
+    assert "mceclip" not in doc.markdown
+
+
+def test_drops_small_icons():
+    body = '<img src="https://x/icon.png" alt="Helpful icon" width="16" height="16">'
+    doc = clean_article(make(body), FP, "strip")
+    assert "Helpful icon" not in doc.markdown
+
+
+def test_meaningful_alt_kept_as_placeholder():
+    doc = clean_article(
+        make('<img src="https://x/a.png" alt="Add Screen button" width="624">'),
+        FP, "strip",
+    )
+    assert "[Image: Add Screen button]" in doc.markdown
+
+
+def test_filename_alt_is_dropped():
+    doc = clean_article(make('<img src="https://x/a.png" alt="screenshot.png">'), FP, "strip")
+    assert "screenshot.png" not in doc.markdown
+
+
+def test_youtube_iframe_becomes_link():
+    body = '<iframe src="https://www.youtube.com/embed/abc"></iframe>'
+    doc = clean_article(make(body), FP, "strip")
+    assert "https://www.youtube.com/embed/abc" in doc.markdown
+    assert "<iframe" not in doc.markdown
+
+
+def test_other_iframes_are_removed():
+    body = '<iframe src="https://ads.example.com/x"></iframe><p>kept</p>'
+    doc = clean_article(make(body), FP, "strip")
+    assert "ads.example.com" not in doc.markdown
+    assert "kept" in doc.markdown
+
+
+def test_script_is_removed():
+    doc = clean_article(make("<script>alert(1)</script><p>ok</p>"), FP, "strip")
+    assert "alert" not in doc.markdown
+    assert "ok" in doc.markdown
+
+
+def test_note_callout_becomes_blockquote():
+    body = (
+        '<figure class="wysiwyg-table"><table><tbody>'
+        "<tr><td><p><strong>NOTE</strong></p></td></tr>"
+        "<tr><td>Files in Trash still count toward storage.</td></tr>"
+        "</tbody></table></figure>"
+    )
+    doc = clean_article(make(body), FP, "strip")
+    assert "> Note: Files in Trash still count toward storage." in doc.markdown
+
+
+def test_empty_anchor_is_removed():
+    doc = clean_article(make('<a name="WhatYoullNeed"></a><p>Text</p>'), FP, "strip")
+    assert "WhatYoullNeed" not in doc.markdown
+
+
+def test_frontmatter_has_article_url():
+    doc = clean_article(make("<p>x</p>"), FP, "strip")
+    assert doc.markdown.startswith("---\n")
+    assert f"Article URL: {BASE}" in doc.markdown
+
+
+def test_hash_depends_on_fingerprint_not_updated_at():
+    body = "<p>same content</p>"
+    a = clean_article(make(body, "2026-01-01T00:00:00Z"), FP, "strip")
+    b = clean_article(make(body, "2026-06-01T00:00:00Z"), FP, "strip")
+    c = clean_article(make(body), "v1-c1200o600-strip", "strip")
+    assert a.content_hash == b.content_hash
+    assert a.content_hash != c.content_hash
