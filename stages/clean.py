@@ -5,7 +5,7 @@ import json
 import logging
 import re
 from pathlib import Path
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
 
 import tiktoken
 from bs4 import BeautifulSoup
@@ -20,12 +20,81 @@ STATS_PATH = Path("data/stats.json")
 VIDEO_HOSTS = ("youtube.com", "youtu.be", "vimeo.com")
 ICON_MAX_PX = 32
 FILENAME_ALT = re.compile(r"\.(png|jpe?g|gif|webp|svg)$", re.IGNORECASE)
+REF_PARAM = re.compile(r"[?&]ref=[^&#]*")
+MARKETING_HOSTS = {"optisigns.com", "www.optisigns.com"}
 
 
 def caption_image(url: str) -> str | None:
     """Block 6: VLM caption with a local cache. Stub: no caption yet."""
     return None
 
+
+# --- Site chrome and navigation ---------------------------------------------
+
+def _remove_related_articles(soup: BeautifulSoup) -> None:
+    """Drop the 'Related Articles' section; its links point to other articles."""
+    for heading in soup.find_all(["h2", "h3"]):
+        if heading.get_text(strip=True).lower() == "related articles":
+            for sibling in list(heading.find_next_siblings()):
+                if sibling.name in ("h2", "h3"):
+                    break
+                sibling.decompose()
+            heading.decompose()
+
+
+def _is_same_page_anchor(href: str, article_url: str) -> bool:
+    """True for '#x' links and for absolute links to a fragment on this article."""
+    if href.startswith("#"):
+        return True
+    target = urlparse(href)
+    own = urlparse(article_url)
+    return bool(target.fragment) and target.path == own.path
+
+
+def _is_toc_item(li, article_url: str) -> bool:
+    """A TOC item is a list item whose entire text is one same-page link."""
+    link = li.find("a", href=True)
+    return (
+        link is not None
+        and _is_same_page_anchor(link["href"], article_url)
+        and li.get_text(strip=True) == link.get_text(strip=True)
+    )
+
+
+def _remove_in_page_toc(soup: BeautifulSoup, article_url: str) -> None:
+    """Drop lists where every item is only a link to this article's own anchors."""
+    for lst in soup.find_all(["ul", "ol"]):
+        items = lst.find_all("li", recursive=False)
+        if items and all(_is_toc_item(li, article_url) for li in items):
+            lst.decompose()
+
+
+def _unwrap_same_page_links(soup: BeautifulSoup, article_url: str) -> None:
+    """Keep the link text, drop the link to an anchor on this article."""
+    for anchor in soup.find_all("a", href=True):
+        if _is_same_page_anchor(anchor["href"], article_url):
+            anchor.unwrap()
+            
+            
+def _unwrap_marketing_links(soup: BeautifulSoup) -> None:
+    """Keep the text of marketing links (pricing, blog); drop the link itself."""
+    for anchor in soup.find_all("a", href=True):
+        if urlparse(anchor["href"]).netloc.lower() in MARKETING_HOSTS:
+            anchor.unwrap()
+
+
+def _remove_rules(soup: BeautifulSoup) -> None:
+    for hr in soup.find_all("hr"):
+        hr.decompose()
+
+
+def _remove_empty_anchors(soup: BeautifulSoup) -> None:
+    for anchor in soup.find_all("a"):
+        if not anchor.get("href") and not anchor.get_text(strip=True):
+            anchor.decompose()
+
+
+# --- Callouts, images, iframes, links ---------------------------------------
 
 def _rewrite_callouts(soup: BeautifulSoup) -> None:
     """Turn NOTE/TIP/IMPORTANT boxes (one-column tables) into blockquotes."""
@@ -39,12 +108,6 @@ def _rewrite_callouts(soup: BeautifulSoup) -> None:
         quote = soup.new_tag("blockquote")
         quote.string = f"{label.title()}: {cells[1].get_text(' ', strip=True)}"
         figure.replace_with(quote)
-
-
-def _remove_empty_anchors(soup: BeautifulSoup) -> None:
-    for anchor in soup.find_all("a"):
-        if not anchor.get("href") and not anchor.get_text(strip=True):
-            anchor.decompose()
 
 
 def _is_icon(img) -> bool:
@@ -89,8 +152,11 @@ def _rewrite_images(soup: BeautifulSoup, image_mode: str) -> None:
 
 def _absolutise_links(soup: BeautifulSoup, base_url: str) -> None:
     for anchor in soup.find_all("a", href=True):
-        anchor["href"] = urljoin(base_url, anchor["href"])
+        href = urljoin(base_url, anchor["href"])
+        anchor["href"] = REF_PARAM.sub("", href)
 
+
+# --- Assembly ----------------------------------------------------------------
 
 def _with_frontmatter(article: Article, body: str) -> str:
     title = article.title.replace('"', "'")
@@ -110,6 +176,12 @@ def clean_article(article: Article, fingerprint: str, image_mode: str) -> Cleane
     for tag in soup(["script", "style", "noscript", "nav", "footer", "header"]):
         tag.decompose()
 
+    # Order matters: remove whole sections before touching individual links
+    _remove_related_articles(soup)
+    _remove_in_page_toc(soup, article.html_url)
+    _remove_rules(soup)
+    _unwrap_same_page_links(soup, article.html_url)
+    _unwrap_marketing_links(soup)
     _rewrite_callouts(soup)
     _remove_empty_anchors(soup)
     _rewrite_iframes(soup, article)
@@ -119,7 +191,7 @@ def clean_article(article: Article, fingerprint: str, image_mode: str) -> Cleane
     body = to_markdown(str(soup), heading_style="ATX").strip()
     body = re.sub(r"\n{3,}", "\n\n", body)
 
-    # Hash the body plus fingerprint only, so an updated_at change alone is not a content change
+    # Hash body plus fingerprint only, so an updated_at change alone is not a content change
     content_hash = hashlib.sha256(
         f"{body}\n{fingerprint}".encode("utf-8")
     ).hexdigest()

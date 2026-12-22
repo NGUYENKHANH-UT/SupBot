@@ -110,3 +110,96 @@ def test_hash_depends_on_fingerprint_not_updated_at():
     c = clean_article(make(body), "v1-c1200o600-strip", "strip")
     assert a.content_hash == b.content_hash
     assert a.content_hash != c.content_hash
+    
+    
+def test_related_articles_section_removed():
+    body = (
+        "<p>Keep this.</p>"
+        "<h2>Related Articles</h2>"
+        '<ul><li><a href="https://x/other?ref=related">Other</a></li></ul>'
+    )
+    doc = clean_article(make(body), FP, "strip")
+    assert "Keep this." in doc.markdown
+    assert "Related Articles" not in doc.markdown
+    assert "Other" not in doc.markdown
+
+
+def test_ref_parameter_stripped_from_links():
+    doc = clean_article(make('<a href="/hc/en-us/articles/2?ref=related">x</a>'), FP, "strip")
+    assert "ref=related" not in doc.markdown
+    assert "(https://support.optisigns.com/hc/en-us/articles/2)" in doc.markdown
+
+
+def test_in_page_toc_with_relative_anchors_removed_but_normal_list_kept():
+    body = (
+        '<ul><li><a href="#Intro">Intro</a></li></ul>'
+        '<h2 id="Intro">Intro</h2>'
+        '<ul><li><a href="https://x/a">Link A</a></li></ul>'
+    )
+    doc = clean_article(make(body), FP, "strip")
+    assert "](#Intro)" not in doc.markdown
+    assert "Link A" in doc.markdown
+
+
+def test_toc_with_absolute_anchor_links_removed():
+    body = (
+        f'<ul><li><a href="{BASE}#Intro">Intro</a></li></ul>'
+        '<h2 id="Intro">Intro</h2><p>Body text.</p>'
+    )
+    doc = clean_article(make(body), FP, "strip")
+    assert f"]({BASE}#Intro)" not in doc.markdown
+    assert "## Intro" in doc.markdown
+    assert "Body text." in doc.markdown
+
+
+def test_same_page_anchor_unwrapped_to_text():
+    body = f'<p>Skip to <a href="{BASE}#Step3">step 3</a> below.</p>'
+    doc = clean_article(make(body), FP, "strip")
+    assert "Skip to step 3 below." in doc.markdown
+    assert "#Step3" not in doc.markdown
+
+
+def test_external_link_with_fragment_kept():
+    body = '<p><a href="https://other.example/page#x">other</a></p>'
+    doc = clean_article(make(body), FP, "strip")
+    assert "(https://other.example/page#x)" in doc.markdown
+    
+
+def test_content_list_with_same_page_link_is_kept():
+    body = (
+        "<p>Fill in:</p><ul>"
+        f'<li><strong>Client ID -</strong> The ID from <a href="{BASE}#Step1">the last step</a></li>'
+        "<li><strong>Name -</strong> Any name</li>"
+        "</ul>"
+    )
+    doc = clean_article(make(body), FP, "strip")
+    assert "Client ID" in doc.markdown
+    assert "Name" in doc.markdown
+    
+    
+def test_marketing_links_unwrapped_to_text():
+    body = (
+        '<p>Requires <a href="https://www.optisigns.com/pricing">Pro Plus</a> plan.</p>'
+        '<p>See <a href="https://optisigns.com/blog/x">our blog</a>.</p>'
+    )
+    doc = clean_article(make(body), FP, "strip")
+    assert "Requires Pro Plus plan." in doc.markdown
+    assert "See our blog." in doc.markdown
+    assert "optisigns.com/pricing" not in doc.markdown
+    assert "optisigns.com/blog" not in doc.markdown
+
+
+def test_support_links_kept():
+    body = '<p><a href="https://support.optisigns.com/hc/en-us/articles/1">Guide</a></p>'
+    doc = clean_article(make(body), FP, "strip")
+    assert "(https://support.optisigns.com/hc/en-us/articles/1)" in doc.markdown
+
+
+def test_third_party_and_mailto_links_kept():
+    body = (
+        '<p><a href="https://help.tableau.com/x">Tableau docs</a></p>'
+        '<p><a href="mailto:support@optisigns.com">email us</a></p>'
+    )
+    doc = clean_article(make(body), FP, "strip")
+    assert "(https://help.tableau.com/x)" in doc.markdown
+    assert "mailto:support@optisigns.com" in doc.markdown
