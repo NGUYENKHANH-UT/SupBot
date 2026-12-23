@@ -67,7 +67,10 @@ Run the same pipeline in Docker:
 
 ```bash
 docker build -t optibot-job .
-docker run --rm --env-file .env optibot-job
+docker run --rm \
+  --env-file .env \
+  --mount type=bind,source="$(pwd)/data",target=/app/data \
+  optibot-job
 ```
 
 ## Vector-store evaluation
