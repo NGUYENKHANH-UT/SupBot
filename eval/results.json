@@ -1,0 +1,58 @@
+{
+  "kind": "chunking_comparison",
+  "image_mode": "strip",
+  "started_at": "2026-12-22T20:08:35.560945+00:00",
+  "finished_at": "2026-12-22T20:11:40.486274+00:00",
+  "selection_rule": "highest Hit@1, then Hit@3; auto wins ties",
+  "winner": "small",
+  "results": [
+    {
+      "chunking": "small",
+      "image_mode": "strip",
+      "config_fingerprint": "v1-c400o200-strip",
+      "store_id": "vs_6b2acff1df6c8191a179f37d24849a98",
+      "store_name": "optibot-v1-c400o200-strip",
+      "queries": 50,
+      "hits_at_1": 49,
+      "hit_at_1": 0.98,
+      "hits_at_3": 50,
+      "hit_at_3": 1.0,
+      "added": 0,
+      "updated": 0,
+      "skipped": 50,
+      "failed": 0
+    },
+    {
+      "chunking": "auto",
+      "image_mode": "strip",
+      "config_fingerprint": "v1-c800o400-strip",
+      "store_id": "vs_6b2aa24f6e54819181939a3c488cc481",
+      "store_name": "optibot-v1-c800o400-strip",
+      "queries": 50,
+      "hits_at_1": 48,
+      "hit_at_1": 0.96,
+      "hits_at_3": 50,
+      "hit_at_3": 1.0,
+      "added": 0,
+      "updated": 0,
+      "skipped": 50,
+      "failed": 0
+    },
+    {
+      "chunking": "large",
+      "image_mode": "strip",
+      "config_fingerprint": "v1-c1200o600-strip",
+      "store_id": "vs_6b2ad41ae7388191a1ec30a32036a238",
+      "store_name": "optibot-v1-c1200o600-strip",
+      "queries": 50,
+      "hits_at_1": 48,
+      "hit_at_1": 0.96,
+      "hits_at_3": 50,
+      "hit_at_3": 1.0,
+      "added": 0,
+      "updated": 0,
+      "skipped": 50,
+      "failed": 0
+    }
+  ]
+}
