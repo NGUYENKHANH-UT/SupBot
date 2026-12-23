@@ -102,14 +102,13 @@ def test_updated_at_change_alone_is_skipped():
     assert store.calls.count(("upload", "a")) == 1
 
 
-def test_deleted_article_is_removed_from_store():
+def test_article_missing_from_capped_fetch_is_retained():
     store = FakeStore()
     _sync(store, [_doc("a"), _doc("b"), _doc("c")])
     plan, result = _sync(store, [_doc("a"), _doc("b")])
-    assert len(plan.orphans) == 1
-    assert plan.orphans[0].slug == "c"
-    assert result.orphans_removed == 1
-    assert sorted(rf.slug for rf in store.files.values()) == ["a", "b"]
+    assert plan.added == () and plan.updated == ()
+    assert result.added == 0 and result.updated == 0
+    assert sorted(rf.slug for rf in store.files.values()) == ["a", "b", "c"]
 
 
 def test_failed_upload_does_not_stop_other_articles():

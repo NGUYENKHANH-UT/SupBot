@@ -20,7 +20,6 @@ CHARS_PER_TOKEN = 4  # rough estimate only; the real chunk count is not returned
 class UploadResult:
     added: int = 0
     updated: int = 0
-    orphans_removed: int = 0
     estimated_chunks: int = 0
     failed: list[str] = field(default_factory=list)
 
@@ -57,14 +56,9 @@ def run(plan: Plan, store, settings) -> UploadResult:
             result.updated += 1
             result.estimated_chunks += estimate_chunks(doc.markdown, chunk_size)
 
-    for orphan in plan.orphans:
-        if _try(result, orphan.slug, lambda: store.delete(orphan.file_id)):
-            result.orphans_removed += 1
-            log.info("Removed orphan %s (%s)", orphan.slug, orphan.file_id)
-
     log.info(
-        "Upload: added=%d updated=%d orphans_removed=%d failed=%d estimated_chunks=%d (estimate)",
-        result.added, result.updated, result.orphans_removed,
+        "Upload: added=%d updated=%d failed=%d estimated_chunks=%d (estimate)",
+        result.added, result.updated,
         len(result.failed), result.estimated_chunks,
     )
     return result

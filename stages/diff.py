@@ -20,7 +20,6 @@ class Plan:
     added: tuple[CleanedDoc, ...]
     updated: tuple[tuple[CleanedDoc, RemoteFile], ...]   # (new doc, old remote file)
     skipped: tuple[CleanedDoc, ...]
-    orphans: tuple[RemoteFile, ...]                      # in the store, no local article
 
 
 def build_plan(docs: Iterable[CleanedDoc], remote: dict[str, RemoteFile]) -> Plan:
@@ -43,8 +42,7 @@ def build_plan(docs: Iterable[CleanedDoc], remote: dict[str, RemoteFile]) -> Pla
             # updated_at is deliberately ignored: only the content hash decides
             skipped.append(doc)
 
-    orphans = tuple(rf for slug, rf in remote.items() if slug not in local)
-    return Plan(tuple(added), tuple(updated), tuple(skipped), orphans)
+    return Plan(tuple(added), tuple(updated), tuple(skipped))
 
 
 def run(docs: Iterable[CleanedDoc], store) -> Plan:
@@ -52,7 +50,7 @@ def run(docs: Iterable[CleanedDoc], store) -> Plan:
     remote = store.list_remote()
     plan = build_plan(docs, remote)
     log.info(
-        "Diff: added=%d updated=%d skipped=%d orphans=%d",
-        len(plan.added), len(plan.updated), len(plan.skipped), len(plan.orphans),
+        "Diff: added=%d updated=%d skipped=%d",
+        len(plan.added), len(plan.updated), len(plan.skipped),
     )
     return plan
