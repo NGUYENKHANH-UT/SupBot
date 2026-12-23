@@ -95,6 +95,16 @@ Results are stored in [`eval/results.json`](eval/results.json). VLM captioning
 was intentionally cut because the available test set does not require new
 information from images.
 
+## Unit tests
+
+Unit tests cover configuration validation, fetching and cleaning, delta
+classification, reporting, and the main pipeline wiring.
+
+```bash
+pytest -q
+pytest -q tests/unit
+```
+
 ## Sanity-check screenshot
 
 The repository includes a Playground sanity check showing a cited answer:
