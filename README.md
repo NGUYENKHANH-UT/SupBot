@@ -9,10 +9,8 @@ them into an OpenAI Vector Store, and runs as a daily Cloud Run Job.
 - 50+ Zendesk Help Center articles are fetched through the API and normalized to
   Markdown under `data/clean/`; five representative files are used for the
   reviewer-facing sample upload.
-- API-only vector-store ingestion with delta detection: `added`, `updated`,
-  `skipped`, and orphan removal are logged on every run.
-- The required system prompt is preserved verbatim in
-  [`prompts/system_prompt.txt`](prompts/system_prompt.txt).
+- API-only vector-store ingestion with delta detection: `added`, `updated`, and `skipped` are logged on every run.
+- The required system prompt is preserved verbatim in [`prompts/system_prompt.txt`](prompts/system_prompt.txt).
 - Dockerized single-run pipeline with a non-zero exit code on failure.
 - GCP deployment: Artifact Registry → Cloud Run Job → Cloud Scheduler, with
   OpenAI credentials supplied by Secret Manager.
